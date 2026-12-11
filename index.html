@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>KEERAWI BINGO</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #0d0a1a; --panel: #1a1430; --chip: #2a1f4a; --orange: #ff6d00;
+      --green: #00c853; --blue: #2196f3; --purple: #9c27b0; --teal: #26a69a;
+      --gold: #ffd54f; --text: #fff; --muted: #9e9eb3; --danger: #e53935;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); min-height: 100vh;
+      padding-bottom: 72px;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: center;
+      padding: 10px; background: #16102a; font-weight: 800; letter-spacing: 1px;
+      position: sticky; top: 0; z-index: 30;
+    }
+    .stats {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;
+      padding: 8px 10px;
+    }
+    .stat {
+      background: var(--chip); border-radius: 12px; padding: 8px 4px;
+      text-align: center; font-size: 11px;
+    }
+    .stat span { display: block; color: var(--muted); font-size: 9px; margin-bottom: 2px; }
+    .stat strong { font-size: 13px; }
+
+    .screen { display: none; padding: 8px 10px; }
+    .screen.active { display: block; }
+
+    /* HOME */
+    .welcome { text-align: center; margin-top: 24px; }
+    .welcome h1 {
+      font-size: 28px; font-weight: 900; margin: 8px 0 20px;
+      background: linear-gradient(180deg, #ffe566, #f5a623);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .stake-box {
+      background: var(--panel); border-radius: 20px; padding: 22px;
+      border: 1px solid #3d2a5c; max-width: 360px; margin: 0 auto;
+    }
+    .btn-play {
+      width: 100%; background: linear-gradient(180deg, #00e676, #00c853);
+      border: none; border-radius: 28px; padding: 14px; font-size: 18px;
+      font-weight: 800; color: #06210c; cursor: pointer;
+    }
+    .wallet-amt { font-size: 26px; font-weight: 700; margin-top: 12px; text-align: center; }
+
+    /* PICK GRID */
+    .scroll-wrap {
+      max-height: 52vh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      border: 1px solid #3d2a5c; border-radius: 12px; padding: 8px; background: #120c22;
+    }
+    .pick-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+    .cell {
+      background: var(--orange); border-radius: 8px; padding: 9px 0;
+      text-align: center; font-weight: 700; font-size: 12px; cursor: pointer;
+    }
+    .cell.sold { background: #555; color: #bbb; }
+    .cell.mine { background: #1976d2; box-shadow: 0 0 0 2px #90caf9; }
+    .cell.locked { opacity: .5; pointer-events: none; }
+    .timer-chip { color: var(--gold); font-weight: 800; }
+    .timer-chip.urgent { color: #ff5252; }
+
+    /* ===== LIVE LAYOUT (matches screenshot) ===== */
+    .live-wrap {
+      display: grid; grid-template-columns: 1.15fr 0.95fr; gap: 8px;
+      align-items: start;
+    }
+    @media (max-width: 380px) {
+      .live-wrap { grid-template-columns: 1fr; }
+    }
+    .board-panel, .side-panel {
+      background: var(--panel); border-radius: 14px; padding: 8px;
+      border: 1px solid #2e2450;
+    }
+    .bingo-letters {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-bottom: 6px;
+    }
+    .bingo-letters span {
+      text-align: center; font-weight: 800; font-size: 12px; padding: 5px 0;
+      border-radius: 8px; color: #111;
+    }
+    .bl-b { background: #42a5f5; }
+    .bl-i { background: #5c6bc0; }
+    .bl-n { background: #ab47bc; }
+    .bl-g { background: #66bb6a; }
+    .bl-o { background: #ffa726; }
+
+    .num-board {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px;
+    }
+    .num-board .n {
+      background: #3a3358; color: #c5c5d6; border-radius: 7px;
+      text-align: center; padding: 5px 0; font-size: 11px; font-weight: 600;
+    }
+    .num-board .n.called {
+      background: linear-gradient(145deg, #ff8a00, #ff6d00);
+      color: #fff; box-shadow: 0 0 6px rgba(255,109,0,.5);
+    }
+    .num-board .n.last {
+      background: #00e676; color: #003d1a;
+      animation: pulse 1s ease infinite;
+    }
+    @keyframes pulse {
+      0%,100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+
+    .side-panel { display: flex; flex-direction: column; gap: 8px; }
+    .last-call-box {
+      background: #221a3a; border-radius: 12px; padding: 10px;
+      text-align: center; min-height: 52px;
+      border: 1px solid #3d2a5c;
+    }
+    .last-call-box .lbl { font-size: 10px; color: var(--muted); }
+    .last-call-box .val {
+      font-size: 28px; font-weight: 900; color: var(--gold);
+      letter-spacing: 1px;
+    }
+    .sound-row {
+      display: flex; align-items: center; justify-content: space-between;
+      background: #221a3a; border-radius: 12px; padding: 8px 10px;
+    }
+    .sound-btn {
+      background: #3a3358; border: none; color: #fff;
+      width: 36px; height: 36px; border-radius: 50%; font-size: 16px; cursor: pointer;
+    }
+    .called-history {
+      background: #221a3a; border-radius: 12px; padding: 8px;
+      min-height: 48px; max-height: 72px; overflow-y: auto;
+      font-size: 11px; color: #b0b0c8; line-height: 1.5;
+      word-break: break-word;
+    }
+    .auto-row {
+      display: flex; align-items: center; justify-content: space-between;
+      background: #221a3a; border-radius: 12px; padding: 8px 12px;
+      font-size: 12px; font-weight: 700; letter-spacing: 1px;
+    }
+    .switch {
+      width: 44px; height: 24px; background: #555; border-radius: 12px;
+      position: relative; cursor: pointer; transition: .2s;
+    }
+    .switch.on { background: var(--green); }
+    .switch::after {
+      content: ""; position: absolute; width: 18px; height: 18px;
+      background: #fff; border-radius: 50%; top: 3px; left: 3px; transition: .2s;
+    }
+    .switch.on::after { left: 23px; }
+
+    /* Cartelas */
+    .cartelas-box { display: flex; flex-direction: column; gap: 8px; }
+    .cartela {
+      background: #1e1833; border-radius: 12px; padding: 6px;
+      border: 1px solid #3d2a5c;
+    }
+    .cartela.mini .c-cell { padding: 3px 0; font-size: 9px; }
+    .cartela.mini .bingo-letters span { font-size: 9px; padding: 3px 0; }
+    .cartela.mini .c-badge { font-size: 10px; }
+    .c-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
+    .c-cell {
+      background: #fff; color: #222; border-radius: 5px;
+      text-align: center; padding: 6px 0; font-size: 11px; font-weight: 700;
+    }
+    .c-cell.free { background: #00c853; color: #fff; }
+    .c-cell.marked { background: #1565c0; color: #fff; }
+    .c-badge {
+      text-align: center; margin-top: 4px; font-size: 11px;
+      color: var(--muted); font-weight: 700;
+    }
+
+    /* Bottom bar */
+    .bottom-actions {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;
+      padding: 10px 12px 14px; background: #0a0614;
+      border-top: 1px solid #2a1a40; z-index: 40;
+    }
+    .ba {
+      border: none; border-radius: 14px; padding: 12px; font-weight: 800;
+      font-size: 13px; cursor: pointer;
+    }
+    .ba-leave { background: var(--danger); color: #fff; }
+    .ba-refresh { background: #3a3358; color: #fff; }
+    .ba-auto { background: var(--green); color: #06210c; }
+
+    .toast {
+      position: fixed; top: 50px; left: 50%; transform: translateX(-50%);
+      background: #333; color: #fff; padding: 10px 16px; border-radius: 10px;
+      font-size: 13px; display: none; z-index: 100; max-width: 90%;
+    }
+    .hint { text-align: center; color: var(--muted); font-size: 12px; margin: 6px 0; }
+    .nav-mini {
+      display: flex; justify-content: center; gap: 12px; margin-bottom: 8px;
+    }
+    .nav-mini button {
+      background: var(--chip); border: none; color: #fff;
+      padding: 6px 12px; border-radius: 10px; font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">KEERAWI BINGO</div>
+  <div class="toast" id="toast"></div>
+
+  <!-- HOME -->
+  <div class="screen active" id="screen-home">
+    <div class="welcome">
+      <div style="color:var(--muted)">Welcome to</div>
+      <h1>KEERAWI BINGO</h1>
+      <div class="stake-box">
+        <div style="text-align:center;color:var(--muted);font-size:12px;letter-spacing:2px;margin-bottom:12px">CHOOSE YOUR STAKE</div>
+        <button class="btn-play" type="button" onclick="goPlay()">▶  PLAY 10</button>
+        <div style="text-align:center;color:var(--muted);font-size:11px;margin-top:14px">WALLET</div>
+        <div class="wallet-amt" id="home-balance">0</div>
+        <p class="hint">እስከ 4 ካርድ · 40s · 600 ካርቴላ</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- PICK -->
+  <div class="screen" id="screen-pick">
+    <div class="nav-mini">
+      <button type="button" onclick="showScreen('home')">← Back</button>
+      <span class="timer-chip" id="timer">40s</span>
+    </div>
+    <div class="hint">ከላይ–ታች scroll · እስከ <b>4</b> · ሰማያዊ = የእርስዎ</div>
+    <div class="scroll-wrap"><div class="pick-grid" id="pick-grid"></div></div>
+    <div class="hint" id="mine-list">የእርስዎ: —</div>
+    <button class="btn-play" style="margin-top:10px" type="button" onclick="goLive()">መጫወት / LIVE →</button>
+  </div>
+
+  <!-- LIVE (screenshot layout) -->
+  <div class="screen" id="screen-live">
+    <div class="stats">
+      <div class="stat"><span>Game ID</span><strong id="st-game">—</strong></div>
+      <div class="stat"><span>Players</span><strong id="st-players">—</strong></div>
+      <div class="stat"><span>Bet</span><strong>10</strong></div>
+      <div class="stat"><span>Derash</span><strong id="st-pot">—</strong></div>
+      <div class="stat"><span>Called</span><strong id="st-called">0</strong></div>
+    </div>
+
+    <div class="live-wrap">
+      <!-- LEFT: 1-75 board -->
+      <div class="board-panel">
+        <div class="bingo-letters">
+          <span class="bl-b">B</span><span class="bl-i">I</span>
+          <span class="bl-n">N</span><span class="bl-g">G</span><span class="bl-o">O</span>
+        </div>
+        <div class="num-board" id="num-board"></div>
+      </div>
+
+      <!-- RIGHT: last call, sound, history, auto, cartelas -->
+      <div class="side-panel">
+        <div class="last-call-box">
+          <div class="lbl">LAST CALLED</div>
+          <div class="val" id="last-call">—</div>
+        </div>
+        <div class="sound-row">
+          <span style="font-size:12px;color:var(--muted)">Sound</span>
+          <button class="sound-btn" type="button" id="sound-btn" onclick="toggleSound()">🔊</button>
+        </div>
+        <div class="called-history" id="called-history">Last numbers: —</div>
+        <div class="auto-row">
+          <span>AUTOMATIC</span>
+          <div class="switch on" id="auto-switch" onclick="toggleAuto()"></div>
+        </div>
+        <div class="cartelas-box" id="cartelas-box"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-actions" id="bottom-live" style="display:none">
+    <button class="ba ba-leave" type="button" onclick="leaveLive()">LEAVE</button>
+    <button class="ba ba-refresh" type="button" onclick="refreshLive()">REFRESH</button>
+    <button class="ba ba-auto" type="button" onclick="toggleAuto()">AUTOMATIC</button>
+  </div>
+
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) {
+  tg.ready(); tg.expand();
+  try { tg.setHeaderColor("#0d0a1a"); tg.setBackgroundColor("#0d0a1a"); } catch(e) {}
+}
+
+const TOTAL = 600, MAX_PICK = 4, SELECT_SEC = 40;
+// === PUT YOUR RENDER URL HERE (no trailing slash) ===
+const API_BASE = localStorage.getItem("kb_api") || "https://keerawi-bingo-api.onrender.com";
+// ====================================================
+let pollTimer = null;
+
+let mine = new Set();
+let sold = new Set();
+let called = []; // order of called numbers
+let soundOn = true;
+let autoOn = true;
+let locked = false;
+let timeLeft = SELECT_SEC;
+let timerId = null;
+let balance = 0;
+
+try {
+  JSON.parse(localStorage.getItem("kb_mine_v3") || "[]").forEach(n => mine.add(n));
+  soundOn = localStorage.getItem("kb_sound") !== "0";
+  autoOn = localStorage.getItem("kb_auto") !== "0";
+} catch(e) {}
+
+const user = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+
+function toast(m) {
+  const el = document.getElementById("toast");
+  el.textContent = m; el.style.display = "block";
+  clearTimeout(window._tt);
+  window._tt = setTimeout(() => el.style.display = "none", 2000);
+}
+function saveMine() {
+  try { localStorage.setItem("kb_mine_v3", JSON.stringify([...mine])); } catch(e) {}
+}
+function showScreen(name) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById("screen-" + name).classList.add("active");
+  document.getElementById("bottom-live").style.display = name === "live" ? "grid" : "none";
+}
+function sendToBot(payload) {
+  payload.ts = Date.now();
+  if (user) payload.user_id = user.id;
+  const data = JSON.stringify(payload);
+  if (tg && tg.sendData) {
+    try { tg.sendData(data); } catch(e) { toast("ከ PLAY ቁልፍ ይክፈቱ"); }
+  }
+}
+
+/* ----- PICK ----- */
+function goPlay() {
+  locked = false; timeLeft = SELECT_SEC;
+  buildPick(); showScreen("pick"); startTimer();
+  sendToBot({ action: "selection_start", seconds: SELECT_SEC });
+}
+function startTimer() {
+  if (timerId) clearInterval(timerId);
+  const el = document.getElementById("timer");
+  el.textContent = timeLeft + "s";
+  el.classList.remove("urgent");
+  timerId = setInterval(() => {
+    timeLeft--;
+    el.textContent = Math.max(0, timeLeft) + "s";
+    if (timeLeft <= 10) el.classList.add("urgent");
+    if (timeLeft <= 0) {
+      clearInterval(timerId); locked = true;
+      document.querySelectorAll(".cell").forEach(c => c.classList.add("locked"));
+      toast("⏱️ ጊዜ አልቋል");
+      sendToBot({ action: "selection_done", cards: [...mine] });
+      if (mine.size) goLive();
+    }
+  }, 1000);
+}
+function buildPick() {
+  const g = document.getElementById("pick-grid");
+  g.innerHTML = "";
+  for (let i = 1; i <= TOTAL; i++) {
+    const d = document.createElement("div");
+    d.className = "cell";
+    d.textContent = i;
+    if (sold.has(i)) d.classList.add("sold");
+    if (mine.has(i)) d.classList.add("mine");
+    if (locked) d.classList.add("locked");
+    d.onclick = () => onPick(i, d);
+    g.appendChild(d);
+  }
+  updateMineList();
+}
+function onPick(n, el) {
+  if (locked) return toast("⏱️ ጊዜ አልቋል");
+  if (sold.has(n)) return toast("🔒 ተሽጧል");
+  if (mine.has(n)) return toast("✓ የእርስዎ ነው");
+  if (mine.size >= MAX_PICK) return toast("ከፍተኛ 4 ካርድ");
+  mine.add(n); el.classList.add("mine"); saveMine(); updateMineList();
+  toast("✅ #" + n + " (" + mine.size + "/4)");
+  sendToBot({ action: "buy", card: n, stake: 10 });
+}
+function updateMineList() {
+  const list = mine.size ? [...mine].sort((a,b)=>a-b).join(", ") : "—";
+  document.getElementById("mine-list").textContent = "የእርስዎ (" + mine.size + "/4): " + list;
+  document.getElementById("home-balance").textContent = balance;
+}
+
+/* ----- LIVE BOARD 1-75 in BINGO columns ----- */
+function buildNumBoard() {
+  const board = document.getElementById("num-board");
+  board.innerHTML = "";
+  // columns B:1-15, I:16-30, N:31-45, G:46-60, O:61-75 — row-major by column index
+  const cols = [
+    range(1, 15), range(16, 30), range(31, 45), range(46, 60), range(61, 75)
+  ];
+  const calledSet = new Set(called);
+  const last = called.length ? called[called.length - 1] : null;
+  for (let r = 0; r < 15; r++) {
+    for (let c = 0; c < 5; c++) {
+      const n = cols[c][r];
+      const d = document.createElement("div");
+      d.className = "n";
+      d.textContent = n;
+      if (calledSet.has(n)) d.classList.add("called");
+      if (n === last) d.classList.add("last");
+      board.appendChild(d);
+    }
+  }
+}
+function range(a, b) {
+  const out = [];
+  for (let i = a; i <= b; i++) out.push(i);
+  return out;
+}
+
+/* Seeded card grid for display (server is source of truth for marks via called list) */
+function seededRandom(seed) {
+  let s = seed % 2147483647;
+  if (s <= 0) s += 2147483646;
+  return function () {
+    s = s * 16807 % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+}
+function makeGrid(cardId) {
+  const rnd = seededRandom(cardId * 9973 + 13);
+  function sample(arr, k) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a.slice(0, k);
+  }
+  const cols = [
+    sample(range(1, 15), 5), sample(range(16, 30), 5),
+    sample(range(31, 45), 5), sample(range(46, 60), 5),
+    sample(range(61, 75), 5)
+  ];
+  const grid = [];
+  for (let r = 0; r < 5; r++)
+    grid.push([cols[0][r], cols[1][r], cols[2][r], cols[3][r], cols[4][r]]);
+  grid[2][2] = "FREE";
+  return grid;
+}
+
+function renderCartelas() {
+  const box = document.getElementById("cartelas-box");
+  box.innerHTML = "";
+  const ids = [...mine].sort((a, b) => a - b);
+  if (!ids.length) {
+    box.innerHTML = "<p style='color:var(--muted);font-size:12px;text-align:center'>ካርድ የለዎትም</p>";
+    return;
+  }
+  const multi = ids.length > 1;
+  const calledSet = new Set(called);
+  ids.forEach(id => {
+    const grid = makeGrid(id);
+    const wrap = document.createElement("div");
+    wrap.className = "cartela" + (multi ? " mini" : "");
+    let h = '<div class="bingo-letters">';
+    h += '<span class="bl-b">B</span><span class="bl-i">I</span><span class="bl-n">N</span><span class="bl-g">G</span><span class="bl-o">O</span></div>';
+    h += '<div class="c-grid">';
+    for (let r = 0; r < 5; r++) {
+      for (let c = 0; c < 5; c++) {
+        const v = grid[r][c];
+        let cls = "c-cell";
+        if (v === "FREE") cls += " free";
+        else if (calledSet.has(v)) cls += " marked";
+        h += '<div class="' + cls + '">' + (v === "FREE" ? "★" : v) + '</div>';
+      }
+    }
+    h += '</div><div class="c-badge">CARTELA # ' + id + '</div>';
+    wrap.innerHTML = h;
+    box.appendChild(wrap);
+  });
+}
+
+function updateLiveUI() {
+  const last = called.length ? called[called.length - 1] : null;
+  document.getElementById("last-call").textContent = last != null ? last : "—";
+  document.getElementById("st-called").textContent = called.length;
+  document.getElementById("st-game").textContent = "R" + (called.length ? called.length : "—");
+  document.getElementById("st-players").textContent = "—";
+  document.getElementById("st-pot").textContent = (mine.size * 10) || "—";
+  const hist = called.length
+    ? called.slice(-12).join(", ")
+    : "—";
+  document.getElementById("called-history").textContent = "Last: " + hist;
+  document.getElementById("sound-btn").textContent = soundOn ? "🔊" : "🔇";
+  const sw = document.getElementById("auto-switch");
+  sw.classList.toggle("on", autoOn);
+  buildNumBoard();
+  renderCartelas();
+}
+
+
+async function fetchState() {
+  if (!API_BASE || API_BASE.indexOf("YOUR-APP") !== -1) return null;
+  try {
+    const r = await fetch(API_BASE + "/api/state", { cache: "no-store" });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (e) {
+    return null;
+  }
+}
+function applyState(s) {
+  if (!s) return;
+  if (Array.isArray(s.called)) called = s.called.slice();
+  document.getElementById("st-called").textContent = s.called_count || called.length;
+  document.getElementById("st-game").textContent = s.round_id ? ("R" + s.round_id) : "—";
+  document.getElementById("st-players").textContent = s.players != null ? s.players : "—";
+  document.getElementById("st-pot").textContent = s.pot != null ? s.pot : "—";
+  if (Array.isArray(s.sold_cards)) {
+    sold = new Set(s.sold_cards);
+  }
+  updateLiveUI();
+}
+function startPolling() {
+  stopPolling();
+  pollTimer = setInterval(async () => {
+    if (!document.getElementById("screen-live").classList.contains("active")) return;
+    const s = await fetchState();
+    applyState(s);
+  }, 1500);
+}
+function stopPolling() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+}
+
+function goLive() {
+  if (!mine.size) return toast("መጀመሪያ ካርድ ይምረጡ");
+  if (timerId) clearInterval(timerId);
+  showScreen("live");
+  updateLiveUI();
+  startPolling();
+  fetchState().then(applyState);
+  sendToBot({ action: "go_live", cards: [...mine] });
+}
+
+function toggleSound() {
+  soundOn = !soundOn;
+  localStorage.setItem("kb_sound", soundOn ? "1" : "0");
+  updateLiveUI();
+  sendToBot({ action: "user_sound", on: soundOn });
+  toast(soundOn ? "🔊 Sound ON" : "🔇 Sound OFF");
+}
+function toggleAuto() {
+  autoOn = !autoOn;
+  localStorage.setItem("kb_auto", autoOn ? "1" : "0");
+  updateLiveUI();
+  sendToBot({ action: "user_auto", on: autoOn });
+  toast(autoOn ? "🤖 AUTOMATIC ON" : "AUTOMATIC OFF");
+}
+function refreshLive() {
+  updateLiveUI();
+  sendToBot({ action: "refresh" });
+  toast("🔄 Refreshed");
+}
+function leaveLive() {
+  stopPolling();
+  showScreen("home");
+  sendToBot({ action: "leave" });
+}
+
+/* Demo: simulate a call every 3s when on live (optional local preview)
+   Real numbers come from Telegram bot messages — user marks via REFRESH
+   or we accept demo mode for UI testing */
+let demoTimer = null;
+function startDemoCalls() {
+  if (demoTimer) return;
+  const pool = range(1, 75).sort(() => Math.random() - 0.5);
+  let i = 0;
+  demoTimer = setInterval(() => {
+    if (!document.getElementById("screen-live").classList.contains("active")) return;
+    if (i >= pool.length) { clearInterval(demoTimer); demoTimer = null; return; }
+    const n = pool[i++];
+    if (!called.includes(n)) {
+      called.push(n);
+      updateLiveUI();
+    }
+  }, 3000);
+}
+
+// Uncomment for local UI demo of calling:
+// document.addEventListener("visibilitychange", () => {});
+
+updateMineList();
+document.getElementById("sound-btn").textContent = soundOn ? "🔊" : "🔇";
+</script>
+</body>
+</html>
